@@ -8,12 +8,14 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const { verifyToken } = require('./middleware/auth');
 const authRoutes = require('./routes/auth');
+const userRoutes = require('./routes/user');
 
 const app = express();
 const port = 4000;
 
 app.use(cors());
 app.use(bodyParser.json());
+app.use('/api/user', userRoutes);
 
 // Register user auth routes (signup, login, etc.) - IMPORTANT: uncomment this line
 app.use('/api/auth', authRoutes);
