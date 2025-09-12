@@ -1,11 +1,22 @@
 const express = require('express');
-const router = express.Router();
 const categoryController = require('../controllers/categoryController');
 const { verifyToken, verifyAdmin } = require('../middleware/auth');
 
-router.get('/', categoryController.getCategories); // public
-router.post('/', verifyToken, verifyAdmin, categoryController.addCategory); // admin only
-router.put('/:id', verifyToken, verifyAdmin, categoryController.updateCategory); // admin only
-router.delete('/:id', verifyToken, verifyAdmin, categoryController.deleteCategory); // admin only
+// Public router (no auth required)
+const publicRouter = express.Router();
+publicRouter.get('/', categoryController.getCategories);
 
-module.exports = router;
+// Admin router (protected routes)
+const adminRouter = express.Router();
+
+adminRouter.use(verifyToken);
+adminRouter.use(verifyAdmin);
+
+adminRouter.post('/', categoryController.addCategory);
+adminRouter.put('/:id', categoryController.updateCategory);
+adminRouter.delete('/:id', categoryController.deleteCategory);
+
+module.exports = {
+  publicRoutes: publicRouter,
+  adminRoutes: adminRouter,
+};

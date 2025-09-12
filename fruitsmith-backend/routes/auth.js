@@ -1,36 +1,20 @@
+// routes/auth.js (updated login)
+
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-// User signup
-router.post('/signup', async (req, res) => {
-  const { email, password, name } = req.body;  // include name here
+// You can replace this mock admin with your real admin user or DB model if applicable
+const hardcodedAdmin = {
+  email: 'admin@example.com',
+  password: 'Admin@123',  // In production, hashed password and DB-stored
+  id: 'admin123',
+  name: 'Administrator',
+};
 
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and Password are required' });
-  }
-
-  try {
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
-    const newUser = new User({ email, passwordHash, name });  // save name here
-    await newUser.save();
-
-    res.status(201).json({ message: 'User registered successfully' });
-  } catch (error) {
-    console.error('Signup error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-
-// User login
+// User login + Admin login unified
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
 
@@ -39,6 +23,27 @@ router.post('/login', async (req, res) => {
   }
 
   try {
+    // First check if it's admin login
+    if (email === hardcodedAdmin.email && password === hardcodedAdmin.password) {
+      // Admin login success
+      const token = jwt.sign(
+        { id: hardcodedAdmin.id, email, role: 'admin' },
+        process.env.JWT_SECRET,
+        { expiresIn: '1d' }
+      );
+
+      return res.json({
+        token,
+        role: 'admin',
+        user: {
+          id: hardcodedAdmin.id,
+          email,
+          name: hardcodedAdmin.name,
+        },
+      });
+    }
+
+    // Not admin, check user in DB
     const user = await User.findOne({ email });
     if (!user) return res.status(401).json({ error: 'Invalid credentials' });
 
@@ -51,22 +56,20 @@ router.post('/login', async (req, res) => {
       { expiresIn: '1d' }
     );
 
-    // Send token and user info (excluding passwordHash)
     res.json({
       token,
       role: 'user',
       user: {
         id: user._id,
         email: user.email,
-        name: user.name || '',        // add name field to User model if missing
-        avatar: user.avatar || ''     // add avatar field to User model if missing
-      }
+        name: user.name || '',
+        avatar: user.avatar || '',
+      },
     });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
-
 
 module.exports = router;

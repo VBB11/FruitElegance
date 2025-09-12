@@ -1,16 +1,16 @@
 const Category = require('../models/Category');
 
-// Get all categories
+// Get all categories (public)
 exports.getCategories = async (req, res) => {
   try {
     const categories = await Category.find().sort({ createdAt: -1 });
-    res.json({ categories });
+    res.json({ categories }); // Wrap categories in an object with key 'categories'
   } catch (error) {
     res.status(500).json({ message: 'Server error getting categories' });
   }
 };
 
-// Add a new category
+// Add a new category (admin)
 exports.addCategory = async (req, res) => {
   try {
     const { name } = req.body;
@@ -22,13 +22,14 @@ exports.addCategory = async (req, res) => {
     category = new Category({ name });
     await category.save();
 
+    // Return newly created category inside 'category' key for frontend
     res.status(201).json({ message: 'Category added', category });
   } catch (error) {
     res.status(500).json({ message: 'Server error adding category' });
   }
 };
 
-// Update category
+// Update category (admin)
 exports.updateCategory = async (req, res) => {
   try {
     const { id } = req.params;
@@ -43,7 +44,7 @@ exports.updateCategory = async (req, res) => {
   }
 };
 
-// Delete category
+// Delete category (admin)
 exports.deleteCategory = async (req, res) => {
   try {
     const { id } = req.params;
