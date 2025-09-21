@@ -13,9 +13,8 @@ const userSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true },
   name: { type: String, default: '' },
   avatar: { type: String, default: '' },
-  addresses: { type: [addressSchema], default: [] }
+  addresses: { type: [addressSchema], default: [] },
+  favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],  // <-- Add this
 }, { timestamps: true });
 
-const User = mongoose.model('User', userSchema);
-
-module.exports = User;
+module.exports = mongoose.models.User || mongoose.model('User', userSchema);

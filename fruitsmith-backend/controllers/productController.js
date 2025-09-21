@@ -1,98 +1,96 @@
-// controllers/productController.js
 const Product = require('../models/Products');
-const Category = require('../models/Category');
 
-// Get all products (public)
+// Get all products (for public)
 exports.getProducts = async (req, res) => {
   try {
-    const products = await Product.find()
-      .populate('categoryId', 'name')
-      .sort({ createdAt: -1 });
-    res.json(products);
+    const products = await Product.find({});
+    res.json(products); // returns array of products
   } catch (err) {
+    console.error('Get products error:', err);
     res.status(500).json({ error: 'Failed to fetch products' });
   }
 };
 
-// Get single product by ID (public)
-exports.getProductById = async (req, res) => {
-  const { id } = req.params;
+// Get all products (for admin - can include more fields or info)
+exports.getProductsAdmin = async (req, res) => {
   try {
-    const product = await Product.findById(id).populate('categoryId', 'name');
-    if (!product) return res.status(404).json({ error: 'Product not found' });
-    res.json(product);
+    const products = await Product.find({});
+    // Could populate more fields for admin if needed
+    res.json(products);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch product' });
+    console.error('Admin get products error:', err);
+    res.status(500).json({ error: 'Failed to fetch products' });
   }
 };
 
-// Add new product (admin)
+// Add new product (admin only)
 exports.addProduct = async (req, res) => {
-  const { name, description, image, price, categoryId } = req.body;
-
-  if (!name || !description || !image || !price || !categoryId) {
-    return res.status(400).json({ error: 'All fields are required' });
-  }
-
-  const priceNum = Number(price);
-  if (isNaN(priceNum)) {
-    return res.status(400).json({ error: 'Price must be a valid number' });
-  }
-
   try {
-    const categoryExists = await Category.findById(categoryId);
-    if (!categoryExists) return res.status(400).json({ error: 'Invalid category ID' });
+    const { name, categoryId, price, description, image } = req.body;
 
-    const product = new Product({
+    if (!name || !categoryId || !price) {
+      return res.status(400).json({ error: 'Name, categoryId, and price are required.' });
+    }
+
+    const newProduct = new Product({
       name,
-      description,
-      image,
-      price: priceNum,
-      categoryId,
+      category: categoryId,
+      price,
+      description: description || '',
+      image: image || '',
     });
 
-    await product.save();
-    res.status(201).json({ message: 'Product added', product });
+    const savedProduct = await newProduct.save();
+    res.status(201).json(savedProduct);
   } catch (err) {
+    console.error('Add product error:', err);
     res.status(500).json({ error: 'Failed to add product' });
   }
 };
 
-// Update existing product (admin)
+// Update product (admin only)
 exports.updateProduct = async (req, res) => {
-  const { id } = req.params;
-  const { name, description, image, price, categoryId } = req.body;
-
-  if (!name || !description || !image || !price || !categoryId) {
-    return res.status(400).json({ error: 'All fields are required' });
-  }
-
+  const productId = req.params.id;
   try {
-    const categoryExists = await Category.findById(categoryId);
-    if (!categoryExists) return res.status(400).json({ error: 'Invalid category ID' });
+    const updateData = req.body;
 
-    const product = await Product.findByIdAndUpdate(
-      id,
-      { name, description, image, price, categoryId },
-      { new: true }
-    );
+    const updatedProduct = await Product.findByIdAndUpdate(productId, updateData, {
+      new: true, // return the updated document
+    });
 
-    if (!product) return res.status(404).json({ error: 'Product not found' });
+    if (!updatedProduct) return res.status(404).json({ error: 'Product not found' });
 
-    res.json({ message: 'Product updated', product });
+    res.json(updatedProduct);
   } catch (err) {
+    console.error('Update product error:', err);
     res.status(500).json({ error: 'Failed to update product' });
   }
 };
 
-// Delete product (admin)
+// Delete product (admin only)
 exports.deleteProduct = async (req, res) => {
-  const { id } = req.params;
+  const productId = req.params.id;
   try {
-    const product = await Product.findByIdAndDelete(id);
-    if (!product) return res.status(404).json({ error: 'Product not found' });
-    res.json({ message: 'Product deleted' });
+    const deletedProduct = await Product.findByIdAndDelete(productId);
+
+    if (!deletedProduct) return res.status(404).json({ error: 'Product not found' });
+
+    res.json({ message: 'Product deleted successfully' });
   } catch (err) {
+    console.error('Delete product error:', err);
     res.status(500).json({ error: 'Failed to delete product' });
   }
 };
+
+exports.getProductById = async (req, res) => {
+  try {
+    const productId = req.params.id;
+    const product = await Product.findById(productId);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+    res.json(product);
+  } catch (err) {
+    console.error('Get product by ID error:', err);
+    res.status(500).json({ error: 'Failed to fetch product' });
+  }
+};
+

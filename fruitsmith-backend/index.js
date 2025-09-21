@@ -3,8 +3,6 @@ const express = require('express');
 const Razorpay = require('razorpay');
 const cors = require('cors');
 const bodyParser = require('body-parser');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
 const authRoutes = require('./routes/auth');
@@ -16,7 +14,9 @@ const { verifyToken, verifyAdmin } = require('./middleware/auth');
 const app = express();
 const port = process.env.PORT || 4000;
 
-// Middleware
+// Require Product model once at top
+const Product = require('./models/products');
+
 app.use(cors());
 app.use(bodyParser.json());
 
@@ -31,47 +31,25 @@ const razorpay = new Razorpay({
   key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
 
-// Mount modular routes
+// Mount all modular routes
 app.use('/api/auth', authRoutes);
-app.use('/api/user', userRoutes);
+app.use('/api/user', userRoutes);  // Important: user routes mounted under /api/user
 
-// Categories routes
-app.use('/api/categories', categoryRoutes.publicRoutes); // Public routes
-app.use('/api/admin/categories', verifyToken, verifyAdmin, categoryRoutes.adminRoutes); // Admin routes
+app.use('/api/categories', categoryRoutes.publicRoutes);
+app.use('/api/admin/categories', verifyToken, verifyAdmin, categoryRoutes.adminRoutes);
 
-// Products routes
-app.use('/api/products', productRoutes.publicRoutes); // Public routes
-app.use('/api/admin/products', verifyToken, verifyAdmin, productRoutes.adminRoutes); // Admin routes
+app.use('/api/products', productRoutes.publicRoutes);
+app.use('/api/admin/products', verifyToken, verifyAdmin, productRoutes.adminRoutes);
 
-// Admin login endpoint
-app.post('/api/admin/login', (req, res) => {
-  const { username, password } = req.body;
-
-  // Hardcoded admin user credentials (consider moving to DB)
-  const adminUser = {
-    username: 'admin',
-    passwordHash: bcrypt.hashSync('Admin@123', 10),
-  };
-
-  if (username !== adminUser.username || !bcrypt.compareSync(password, adminUser.passwordHash)) {
-    return res.status(401).json({ error: 'Invalid credentials' });
-  }
-
-  const token = jwt.sign({ username: adminUser.username, role: 'admin' }, process.env.JWT_SECRET, { expiresIn: '1d' });
-  res.json({ token });
-});
-
-// Razorpay order creation - single product
+// Razorpay order creation route - single product
 app.post('/api/create-order', async (req, res) => {
   const { productId } = req.body;
-
   try {
-    const Product = require('./models/Products');
     const product = await Product.findById(productId);
     if (!product) return res.status(400).json({ error: 'Invalid product ID' });
 
     const options = {
-      amount: product.price * 100, // amount in paise
+      amount: product.price * 100,
       currency: 'INR',
       receipt: `receipt_order_${product.id}_${Date.now()}`,
     };
@@ -84,7 +62,7 @@ app.post('/api/create-order', async (req, res) => {
   }
 });
 
-// Razorpay order creation - cart (multiple products)
+// Razorpay order creation for cart (multiple products)
 app.post('/api/create-cart-order', async (req, res) => {
   const { productIds } = req.body;
   if (!Array.isArray(productIds) || productIds.length === 0) {
@@ -92,11 +70,9 @@ app.post('/api/create-cart-order', async (req, res) => {
   }
 
   try {
-    const Product = require('./models/Products');
     const products = await Product.find({ _id: { $in: productIds } });
     const foundIds = products.map(p => p._id.toString());
     const missingIds = productIds.filter(id => !foundIds.includes(id));
-
     if (missingIds.length) {
       return res.status(400).json({ error: `Invalid product IDs: ${missingIds.join(', ')}` });
     }
@@ -104,9 +80,9 @@ app.post('/api/create-cart-order', async (req, res) => {
     const totalAmount = products.reduce((sum, p) => sum + p.price, 0);
 
     const options = {
-      amount: totalAmount * 100, // paise
+      amount: totalAmount * 100,
       currency: 'INR',
-      receipt: `receipt_cart_order_${Date.now()}`,
+      receipt: `receipt_order_${Date.now()}`,
     };
 
     const order = await razorpay.orders.create(options);
@@ -122,7 +98,11 @@ app.get('/', (req, res) => {
   res.send('Backend server is up and running');
 });
 
-// Optional: Add global error handling middleware here if needed
+// Optional: global error handler middleware
+// app.use((err, req, res, next) => {
+//   console.error(err.stack);
+//   res.status(500).send('Something went wrong!');
+// });
 
 app.listen(port, () => {
   console.log(`Backend server running at http://localhost:${port}`);
