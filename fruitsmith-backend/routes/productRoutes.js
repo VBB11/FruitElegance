@@ -5,11 +5,11 @@ const { verifyToken, verifyAdmin } = require('../middleware/auth');
 const publicRouter = express.Router();
 const adminRouter = express.Router();
 
-publicRouter.get('/', productController.getProducts);  // Public products list
-
-// Add this route
+// Public routes
+publicRouter.get('/', productController.getProducts);
 publicRouter.get('/:id', productController.getProductById);
 
+// Admin routes - protected
 adminRouter.use(verifyToken);
 adminRouter.use(verifyAdmin);
 

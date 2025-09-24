@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const { verifyToken } = require('../middleware/auth');
-
 const User = require('../models/User');
 const Order = require('../models/Order');
+const Product = require('../models/Products');
 
 // Get user profile (without password)
 router.get('/profile', verifyToken, async (req, res) => {
@@ -16,12 +16,12 @@ router.get('/profile', verifyToken, async (req, res) => {
   }
 });
 
-// Get orders for authenticated user with product details populated
+// Get orders for authenticated user
 router.get('/orders', verifyToken, async (req, res) => {
   try {
     const orders = await Order.find({ userId: req.user.id })
-      .populate('products.productId', 'name category')  // Populate product name and category
-      .sort({ createdAt: -1 });
+      .populate('items.productId', 'name category')
+      .sort({ orderDate: -1 });
     res.json(orders);
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
@@ -42,16 +42,61 @@ router.get('/addresses', verifyToken, async (req, res) => {
 // Add new address for authenticated user
 router.post('/addresses', verifyToken, async (req, res) => {
   try {
+    console.log('Incoming address data:', req.body);
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    user.addresses = user.addresses || [];
     user.addresses.push(req.body);
-
     await user.save();
-    res.status(201).json(req.body);
+
+    res.status(201).json(user.addresses.slice(-1)[0]);
   } catch (err) {
+    console.error('Error saving address:', err);
+    res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
+
+
+// Update an address for an authenticated user
+router.put('/addresses/:id', verifyToken, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    console.log('User addresses:', user.addresses.map(a => a._id.toString()));
+    console.log('Requested ID:', req.params.id);
+
+    const addressIndex = user.addresses.findIndex(addr => String(addr._id) === req.params.id);
+    if (addressIndex === -1) return res.status(404).json({ error: 'Address not found' });
+
+    user.addresses[addressIndex] = { ...user.addresses[addressIndex], ...req.body };
+    await user.save();
+    res.json(user.addresses[addressIndex]);
+  } catch (err) {
+    console.error(err);
     res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Delete an address for an authenticated user
+router.delete('/addresses/:id', verifyToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const addressId = req.params.id;
+
+    const result = await User.updateOne(
+      { _id: userId },
+      { $pull: { addresses: { _id: addressId } } }
+    );
+
+    if (result.modifiedCount === 0) {
+      return res.status(404).json({ error: 'Address not found or not deleted.' });
+    }
+
+    res.json({ message: 'Address deleted successfully' });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete address.' });
   }
 });
 
@@ -107,37 +152,41 @@ router.delete('/favourites/:productId', verifyToken, async (req, res) => {
 // Create new order after payment
 router.post('/orders', verifyToken, async (req, res) => {
   try {
+    const { cart, shippingAddress, totalAmount, paymentId } = req.body;
     const userId = req.user.id;
-    const { products, address, totalAmount, paymentId } = req.body;
 
-    if (!products || products.length === 0) {
-      return res.status(400).json({ error: 'No products provided' });
-    }
-    if (!address) {
-      return res.status(400).json({ error: 'Address is required' });
-    }
-    if (!paymentId) {
-      return res.status(400).json({ error: 'Payment ID is required' });
-    }
-    if (!totalAmount) {
-      return res.status(400).json({ error: 'Total amount is required' });
+    if (!cart || cart.length === 0) {
+      return res.status(400).json({ error: 'Cart is empty.' });
     }
 
-    const order = new Order({
+    const orderItems = await Promise.all(cart.map(async (cartItem) => {
+      const product = await Product.findById(cartItem._id);
+      if (!product) {
+        throw new Error(`Product with ID ${cartItem._id} not found.`);
+      }
+      return {
+        productId: product._id,
+        name: product.name,
+        price: product.price,
+        qty: cartItem.qty,
+        image: product.image,
+      };
+    }));
+
+    const newOrder = new Order({
       userId,
-      products,
-      address,
+      items: orderItems,
+      shippingAddress,
       totalAmount,
-      paymentId,
-      status: 'completed',
+      status: 'Processing',
+      paymentId
     });
 
-    await order.save();
-
-    res.status(201).json({ message: 'Order created successfully', orderId: order._id });
+    const savedOrder = await newOrder.save();
+    res.status(201).json(savedOrder);
   } catch (err) {
-    console.error('Create order error:', err);
-    res.status(500).json({ error: 'Failed to create order' });
+    console.error('Error creating order:', err);
+    res.status(500).json({ error: 'Failed to create order.' });
   }
 });
 

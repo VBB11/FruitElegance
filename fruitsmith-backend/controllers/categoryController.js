@@ -4,9 +4,10 @@ const Category = require('../models/Category');
 exports.getCategories = async (req, res) => {
   try {
     const categories = await Category.find().sort({ createdAt: -1 });
-    res.json({ categories }); // Wrap categories in an object with key 'categories'
+    res.json({ categories });
   } catch (error) {
-    res.status(500).json({ message: 'Server error getting categories' });
+    console.error('Error fetching categories:', error);
+    res.status(500).json({ message: 'Server error fetching categories' });
   }
 };
 
@@ -14,17 +15,25 @@ exports.getCategories = async (req, res) => {
 exports.addCategory = async (req, res) => {
   try {
     const { name } = req.body;
-    if (!name) return res.status(400).json({ message: 'Name is required' });
 
-    let category = await Category.findOne({ name });
-    if (category) return res.status(400).json({ message: 'Category already exists' });
+    if (!name || !name.trim()) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
 
-    category = new Category({ name });
+    const existingCategory = await Category.findOne({
+      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
+    });
+
+    if (existingCategory) {
+      return res.status(400).json({ message: 'Category already exists' });
+    }
+
+    const category = new Category({ name: name.trim() });
     await category.save();
 
-    // Return newly created category inside 'category' key for frontend
     res.status(201).json({ message: 'Category added', category });
   } catch (error) {
+    console.error('Error adding category:', error);
     res.status(500).json({ message: 'Server error adding category' });
   }
 };
@@ -35,11 +44,32 @@ exports.updateCategory = async (req, res) => {
     const { id } = req.params;
     const { name } = req.body;
 
-    const category = await Category.findByIdAndUpdate(id, { name }, { new: true });
-    if (!category) return res.status(404).json({ message: 'Category not found' });
+    if (!name || !name.trim()) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
+
+    const duplicateCategory = await Category.findOne({
+      _id: { $ne: id },
+      name: { $regex: new RegExp(`^${name.trim()}$`, 'i') },
+    });
+
+    if (duplicateCategory) {
+      return res.status(400).json({ message: 'Another category with this name already exists' });
+    }
+
+    const category = await Category.findByIdAndUpdate(
+      id,
+      { name: name.trim() },
+      { new: true }
+    );
+
+    if (!category) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
 
     res.json({ message: 'Category updated', category });
   } catch (error) {
+    console.error('Error updating category:', error);
     res.status(500).json({ message: 'Server error updating category' });
   }
 };
@@ -49,10 +79,14 @@ exports.deleteCategory = async (req, res) => {
   try {
     const { id } = req.params;
     const category = await Category.findByIdAndDelete(id);
-    if (!category) return res.status(404).json({ message: 'Category not found' });
+
+    if (!category) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
 
     res.json({ message: 'Category deleted' });
   } catch (error) {
+    console.error('Error deleting category:', error);
     res.status(500).json({ message: 'Server error deleting category' });
   }
 };

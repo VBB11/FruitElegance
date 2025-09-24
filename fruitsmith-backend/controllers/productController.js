@@ -1,21 +1,20 @@
-const Product = require('../models/Products');
+const Product = require('../models/products');
 
-// Get all products (for public)
+// Get all products (public)
 exports.getProducts = async (req, res) => {
   try {
-    const products = await Product.find({});
-    res.json(products); // returns array of products
+    const products = await Product.find({}).populate('categoryId', 'name');
+    res.json(products);
   } catch (err) {
     console.error('Get products error:', err);
     res.status(500).json({ error: 'Failed to fetch products' });
   }
 };
 
-// Get all products (for admin - can include more fields or info)
+// Get all products for admin
 exports.getProductsAdmin = async (req, res) => {
   try {
-    const products = await Product.find({});
-    // Could populate more fields for admin if needed
+    const products = await Product.find({}).populate('categoryId');
     res.json(products);
   } catch (err) {
     console.error('Admin get products error:', err);
@@ -23,7 +22,7 @@ exports.getProductsAdmin = async (req, res) => {
   }
 };
 
-// Add new product (admin only)
+// Add a new product
 exports.addProduct = async (req, res) => {
   try {
     const { name, categoryId, price, description, image } = req.body;
@@ -33,11 +32,11 @@ exports.addProduct = async (req, res) => {
     }
 
     const newProduct = new Product({
-      name,
-      category: categoryId,
+      name: name.trim(),
+      categoryId,
       price,
-      description: description || '',
-      image: image || '',
+      description: description?.trim() || '',
+      image: image?.trim() || '',
     });
 
     const savedProduct = await newProduct.save();
@@ -48,17 +47,21 @@ exports.addProduct = async (req, res) => {
   }
 };
 
-// Update product (admin only)
+// Update a product
 exports.updateProduct = async (req, res) => {
   const productId = req.params.id;
   try {
     const updateData = req.body;
 
-    const updatedProduct = await Product.findByIdAndUpdate(productId, updateData, {
-      new: true, // return the updated document
-    });
+    if (updateData.name) updateData.name = updateData.name.trim();
+    if (updateData.description) updateData.description = updateData.description.trim();
+    if (updateData.image) updateData.image = updateData.image.trim();
 
-    if (!updatedProduct) return res.status(404).json({ error: 'Product not found' });
+    const updatedProduct = await Product.findByIdAndUpdate(productId, updateData, { new: true });
+
+    if (!updatedProduct) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
 
     res.json(updatedProduct);
   } catch (err) {
@@ -67,13 +70,15 @@ exports.updateProduct = async (req, res) => {
   }
 };
 
-// Delete product (admin only)
+// Delete a product
 exports.deleteProduct = async (req, res) => {
   const productId = req.params.id;
   try {
     const deletedProduct = await Product.findByIdAndDelete(productId);
 
-    if (!deletedProduct) return res.status(404).json({ error: 'Product not found' });
+    if (!deletedProduct) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
 
     res.json({ message: 'Product deleted successfully' });
   } catch (err) {
@@ -82,15 +87,18 @@ exports.deleteProduct = async (req, res) => {
   }
 };
 
+// Get product by ID
 exports.getProductById = async (req, res) => {
   try {
-    const productId = req.params.id;
-    const product = await Product.findById(productId);
-    if (!product) return res.status(404).json({ error: 'Product not found' });
+    const product = await Product.findById(req.params.id).populate('categoryId', 'name');
+
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
     res.json(product);
   } catch (err) {
     console.error('Get product by ID error:', err);
     res.status(500).json({ error: 'Failed to fetch product' });
   }
 };
-
